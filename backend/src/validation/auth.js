@@ -41,4 +41,12 @@ const loginSchema = z.object({
   query: z.object({}),
 });
 
-module.exports = { registerSchema, loginSchema };
+const refreshSchema = z.object({
+  body: z.object({
+    refreshToken: z.string().min(1, 'Refresh token is required'),
+  }),
+  params: z.object({}),
+  query: z.object({}),
+});
+
+module.exports = { registerSchema, loginSchema, refreshSchema };

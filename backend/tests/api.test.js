@@ -76,6 +76,7 @@ test('registers users, rejects weak input, and returns the current user', async 
   assert.ok(account.token);
   assert.equal(account.user.email, account.email);
   assert.equal(account.user.college, 'Test College');
+  assert.ok(account.refreshToken);
 
   const duplicate = await request(app)
     .post('/api/auth/register')
@@ -121,6 +122,59 @@ test('logs in with valid credentials only', async () => {
     .send({ email: uniqueEmail('ghost'), password: PASSWORD })
     .expect(401);
   assert.equal(unknownEmail.body.error.code, 'INVALID_CREDENTIALS');
+});
+
+test('logs out authenticated users', async () => {
+  const account = await registerUser();
+  const secondSession = await request(app)
+    .post('/api/auth/login')
+    .send({ email: account.email, password: PASSWORD })
+    .expect(200);
+
+  const response = await request(app)
+    .post('/api/auth/logout')
+    .set('Authorization', bearer(account.token))
+    .expect(200);
+  assert.deepEqual(response.body, {
+    data: { message: 'Logged out successfully' },
+  });
+
+  await request(app)
+    .get('/api/auth/me')
+    .set('Authorization', bearer(account.token))
+    .expect(401);
+  await request(app)
+    .post('/api/auth/refresh')
+    .send({ refreshToken: account.refreshToken })
+    .expect(401);
+  await request(app)
+    .get('/api/auth/me')
+    .set('Authorization', bearer(secondSession.body.data.token))
+    .expect(200);
+
+  const anonymous = await request(app).post('/api/auth/logout').expect(401);
+  assert.equal(anonymous.body.error.code, 'UNAUTHORIZED');
+});
+
+test('refreshes and rotates refresh tokens', async () => {
+  const account = await registerUser();
+
+  const refreshed = await request(app)
+    .post('/api/auth/refresh')
+    .send({ refreshToken: account.refreshToken })
+    .expect(200);
+  assert.ok(refreshed.body.data.token);
+  assert.ok(refreshed.body.data.refreshToken);
+  assert.notEqual(refreshed.body.data.refreshToken, account.refreshToken);
+
+  await request(app)
+    .post('/api/auth/refresh')
+    .send({ refreshToken: account.refreshToken })
+    .expect(401);
+  await request(app)
+    .get('/api/auth/me')
+    .set('Authorization', bearer(refreshed.body.data.token))
+    .expect(200);
 });
 
 test('requires authentication to create projects', async () => {
