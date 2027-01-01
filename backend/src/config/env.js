@@ -13,7 +13,9 @@ const envSchema = z.object({
   JWT_SECRET: z
     .string()
     .min(32, 'JWT_SECRET must be at least 32 characters long'),
-  JWT_EXPIRES_IN: z.string().default('7d'),
+  JWT_REFRESH_SECRET: z.string().min(32).optional(),
+  JWT_EXPIRES_IN: z.string().default('15m'),
+  JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
 });
 
@@ -33,6 +35,7 @@ const env = parsed.data;
 
 module.exports = {
   ...env,
+  JWT_REFRESH_SECRET: env.JWT_REFRESH_SECRET || env.JWT_SECRET,
   isTest: env.NODE_ENV === 'test',
   isProduction: env.NODE_ENV === 'production',
   corsOrigins: env.CORS_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean),

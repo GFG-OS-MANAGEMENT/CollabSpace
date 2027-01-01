@@ -14,4 +14,17 @@ async function me(req, res) {
   res.json({ data: req.user });
 }
 
-module.exports = { register, login, me };
+async function refresh(req, res) {
+  const result = await authService.refresh(req.validated.body.refreshToken);
+  res.json({ data: result });
+}
+
+async function logout(req, res) {
+  await authService.logout({
+    userId: req.user.id,
+    sessionId: req.auth.sessionId,
+  });
+  res.json({ data: { message: 'Logged out successfully' } });
+}
+
+module.exports = { register, login, refresh, me, logout };

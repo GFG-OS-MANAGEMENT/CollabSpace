@@ -1,5 +1,5 @@
 const prisma = require('../lib/prisma');
-const { verifyToken } = require('../lib/jwt');
+const { verifyAccessToken } = require('../lib/jwt');
 const { AppError } = require('../lib/errors');
 
 const authUserSelect = {
@@ -21,21 +21,41 @@ async function requireAuth(req, res, next) {
 
     let payload;
     try {
-      payload = verifyToken(token);
+      payload = verifyAccessToken(token);
     } catch {
       throw new AppError(401, 'Invalid or expired token', 'INVALID_TOKEN');
     }
 
-    const user = await prisma.user.findUnique({
-      where: { id: payload.sub },
-      select: authUserSelect,
-    });
-
-    if (!user) {
+    if (
+      !payload ||
+      typeof payload !== 'object' ||
+      typeof payload.sub !== 'string' ||
+      typeof payload.jti !== 'string' ||
+      typeof payload.sid !== 'string' ||
+      typeof payload.exp !== 'number' ||
+      payload.type !== 'access'
+    ) {
       throw new AppError(401, 'Invalid or expired token', 'INVALID_TOKEN');
     }
 
-    req.user = user;
+    const session = await prisma.authSession.findUnique({
+      where: { id: payload.sid },
+      include: { user: { select: authUserSelect } },
+    });
+
+    if (
+      !session ||
+      session.userId !== payload.sub ||
+      session.expiresAt <= new Date()
+    ) {
+      throw new AppError(401, 'Invalid or expired token', 'INVALID_TOKEN');
+    }
+
+    req.user = session.user;
+    req.auth = {
+      sessionId: payload.sid,
+      expiresAt: new Date(payload.exp * 1000),
+    };
     next();
   } catch (error) {
     next(error);
